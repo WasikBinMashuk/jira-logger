@@ -999,6 +999,17 @@ flatpickr(".date-picker", {
     onReady(_, __, fp) { fp.input.setAttribute("autocomplete", "off"); }
 });
 
+// Picking a "From" date auto-fills the matching "To" date with the same date
+[['start_date_from', 'start_date_to'], ['due_date_from', 'due_date_to']].forEach(([fromName, toName]) => {
+    const fromInput = document.querySelector(`input[name="${fromName}"]`);
+    const toInput   = document.querySelector(`input[name="${toName}"]`);
+    if (fromInput && toInput && fromInput._flatpickr && toInput._flatpickr) {
+        fromInput._flatpickr.config.onChange.push(function (_, dateStr) {
+            toInput._flatpickr.setDate(dateStr, false);
+        });
+    }
+});
+
 // ── Filter / Search ──────────────────────────────────────────────────────────
 
 const filterForm = document.getElementById('filterForm');
@@ -1130,7 +1141,7 @@ function renderResults(issues, total, totalSpentSecs) {
 
 function getStatusClass(status) {
     const s = (status || '').toLowerCase();
-    if (s.includes('done') || s.includes('closed') || s.includes('resolved')) return 'status-done';
+    if (s.includes('done') || s.includes('complete') || s.includes('closed') || s.includes('resolved')) return 'status-done';
     if (s.includes('progress') || s.includes('review') || s.includes('active')) return 'status-progress';
     return 'status-todo';
 }

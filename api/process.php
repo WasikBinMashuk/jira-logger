@@ -519,6 +519,69 @@ class JiraLogger
     }
 }
 
+/**
+ * Find a transition by the status it leads to (not the transition's own
+ * name, which varies per workflow, e.g. "Reopen" -> In Progress or
+ * "Transition to Completed" -> Completed).
+ *
+ * $target: 'progress' or 'done'
+ */
+function findTransitionId(
+    array $transitions,
+    string $target
+) {
+
+    $nameHints = $target === 'done'
+        ? ['done', 'complete', 'resolved', 'closed']
+        : ['in progress', 'progress', 'development'];
+
+    $categoryKey = $target === 'done'
+        ? 'done'
+        : 'indeterminate';
+
+    // 1) Match target status name (e.g. "In Progress", "Completed")
+    foreach ($nameHints as $hint) {
+        foreach ($transitions as $t) {
+            $toName = strtolower(
+                $t['to']['name'] ?? ''
+            );
+            if (
+                $toName !== ''
+                && str_contains($toName, $hint)
+            ) {
+                return $t['id'];
+            }
+        }
+    }
+
+    // 2) Fall back to status category, skipping QA/review style states
+    foreach ($transitions as $t) {
+        $toName = strtolower(
+            $t['to']['name'] ?? ''
+        );
+        $cat = $t['to']['statusCategory']['key'] ?? '';
+        if (
+            $cat === $categoryKey
+            && !str_contains($toName, 'qa')
+            && !str_contains($toName, 'review')
+        ) {
+            return $t['id'];
+        }
+    }
+
+    // 3) Last resort: legacy match on transition name
+    foreach ($transitions as $t) {
+        $name = strtolower($t['name'] ?? '');
+        foreach ($nameHints as $hint) {
+            if (str_contains($name, $hint)) {
+                return $t['id'];
+            }
+        }
+    }
+
+    return null;
+}
+
 $jira =
     new JiraLogger();
 
@@ -594,55 +657,11 @@ foreach (
             $issueKey
         );
 
-    $inProgressId = null;
-    $doneId = null;
-
-    foreach (
-        $transitions
-        as $transition
-    ) {
-
-        $name =
-            strtolower(
-                $transition['name']
-            );
-
-        if (
-            str_contains(
-                $name,
-                'progress'
-            )
-            ||
-            str_contains(
-                $name,
-                'development'
-            )
-            ||
-            str_contains(
-                $name,
-                'start'
-            )
-            ||
-            str_contains(
-                $name,
-                'active'
-            )
-        ) {
-
-            $inProgressId =
-                $transition['id'];
-        }
-
-        if (
-            $name === 'done'
-            ||
-            str_contains($name, 'done')
-        ) {
-
-            $doneId =
-                $transition['id'];
-        }
-    }
+    $inProgressId =
+        findTransitionId(
+            $transitions,
+            'progress'
+        );
 
     if ($inProgressId) {
 
@@ -675,6 +694,15 @@ foreach (
 
     echo
     "Work Logged\n";
+
+    // Re-fetch: available transitions depend on the current status
+    $doneId =
+        findTransitionId(
+            $jira->getTransitions(
+                $issueKey
+            ),
+            'done'
+        );
 
     if ($doneId) {
 
