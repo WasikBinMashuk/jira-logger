@@ -647,6 +647,10 @@ if (file_exists($projectsFile)) {
             border-color: rgba(255, 255, 255, 0.08);
         }
 
+        [data-theme="dark"] .modal-content .form-text {
+            color: #94a3b8;
+        }
+
         [data-theme="dark"] .btn-close {
             filter: invert(1) grayscale(100%) brightness(200%);
         }
@@ -937,6 +941,35 @@ if (file_exists($projectsFile)) {
     </div>
 </div>
 
+<!-- Edit Task Modal -->
+<div class="modal fade" id="editTaskModal" tabindex="-1" aria-labelledby="editTaskModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editTaskModalLabel"><i class="bi bi-pencil"></i> Edit Task <span id="editTaskKeyLabel"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editTaskForm">
+                    <input type="hidden" id="editTaskKey">
+                    <div class="mb-3">
+                        <label class="form-label">Title</label>
+                        <input type="text" class="form-control" id="editTaskTitle" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Time</label>
+                        <input type="text" class="form-control" id="editTaskTime" placeholder="e.g. 2h, 1h 30m, 45m">
+                        <div class="form-text">Updates the original estimate and the work log.</div>
+                    </div>
+                    <div class="text-end">
+                        <button type="submit" class="btn btn-primary" id="saveTaskBtn">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Projects Modal -->
 <div class="modal fade" id="projectsModal" tabindex="-1" aria-labelledby="projectsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg">
@@ -1111,7 +1144,10 @@ function renderResults(issues, total, totalSpentSecs) {
             <td>${escapeHtml(issue.original_estimate)}</td>
             <td>${escapeHtml(issue.time_spent)}</td>
             <td>${escapeHtml(issue.created)}</td>
-            <td>
+            <td class="text-nowrap">
+                <button type="button" class="btn btn-sm btn-light edit-task me-1" data-issue-key="${escapeHtml(issue.key)}" data-summary="${escapeHtml(issue.summary)}" data-estimate="${escapeHtml(issue.original_estimate)}">
+                    <i class="bi bi-pencil"></i>
+                </button>
                 <button type="button" class="btn btn-sm btn-danger delete-task" data-issue-key="${escapeHtml(issue.key)}">
                     <i class="bi bi-trash"></i>
                 </button>
@@ -1196,6 +1232,60 @@ if (resultsContainer) {
         }
     });
 }
+
+// ── Edit Task ────────────────────────────────────────────────────────────────
+
+const editTaskModalEl = document.getElementById('editTaskModal');
+const editTaskForm    = document.getElementById('editTaskForm');
+
+if (resultsContainer) {
+    resultsContainer.addEventListener('click', function (event) {
+        const editBtn = event.target.closest('.edit-task');
+        if (!editBtn) return;
+
+        const key = editBtn.getAttribute('data-issue-key');
+        document.getElementById('editTaskKey').value = key;
+        document.getElementById('editTaskKeyLabel').textContent = '(' + key + ')';
+        document.getElementById('editTaskTitle').value = editBtn.getAttribute('data-summary') || '';
+        document.getElementById('editTaskTime').value = editBtn.getAttribute('data-estimate') || '';
+        bootstrap.Modal.getOrCreateInstance(editTaskModalEl).show();
+    });
+}
+
+editTaskForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+
+    const key   = document.getElementById('editTaskKey').value;
+    const title = document.getElementById('editTaskTitle').value.trim();
+    const time  = document.getElementById('editTaskTime').value.trim();
+    if (!title) return;
+
+    const btn = document.getElementById('saveTaskBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...';
+
+    try {
+        const response = await fetch('api/edit_task.php', {
+            method: 'POST',
+            body: new URLSearchParams({ key, title, time })
+        });
+        const result = await response.json();
+
+        if (!result.success) {
+            showAlert(result.message || 'Failed to update task.', 'error');
+            return;
+        }
+
+        bootstrap.Modal.getOrCreateInstance(editTaskModalEl).hide();
+        showAlert(`${key} updated.`, 'success');
+        await fetchTasks();
+    } catch (err) {
+        showAlert('Update failed: ' + err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = 'Save';
+    }
+});
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 
